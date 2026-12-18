@@ -23,7 +23,12 @@ jobs:
       release_exists: ${{ steps.check.outputs.exists }}
       deb_revision: ${{ steps.revision.outputs.revision }}
       release_tag: ${{ steps.revision.outputs.tag }}
+      start_ms: ${{ steps.timing.outputs.start_ms }}
     steps:
+      - name: Record start time
+        id: timing
+        run: echo "start_ms=$(date +%s%3N)" >> "$GITHUB_OUTPUT"
+
       - name: Determine target version
         id: version
         env:
@@ -191,3 +196,28 @@ jobs:
               --title "tree-sitter-cli ${TAG#v}" \
               --notes "Repackage of the official tree-sitter CLI binary release [${TS_TAG}](https://github.com/tree-sitter/tree-sitter/releases/tag/${TS_TAG}) as a .deb for Debian/Ubuntu (amd64, arm64)."
           fi
+
+  notify:
+    needs: [determine-version, build, test, release]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Notify Uptime Kuma
+        if: secrets.UPTIME_KUMA_PUSH_URL != ''
+        env:
+          PUSH_URL: ${{ secrets.UPTIME_KUMA_PUSH_URL }}
+          START_MS: ${{ needs.determine-version.outputs.start_ms }}
+          FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
+        run: |
+          if [ "$FAILED" = "true" ]; then
+            STATUS="down"
+            MSG="Build failed"
+          else
+            STATUS="up"
+            MSG="OK"
+          fi
+          PING_MS=$(( $(date +%s%3N) - START_MS ))
+          curl -fsS -G "$PUSH_URL" \
+            --data-urlencode "status=$STATUS" \
+            --data-urlencode "msg=$MSG" \
+            --data-urlencode "ping=$PING_MS"
