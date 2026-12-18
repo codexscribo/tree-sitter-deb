@@ -203,12 +203,12 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Notify Uptime Kuma
-        if: secrets.UPTIME_KUMA_PUSH_URL != ''
         env:
           PUSH_URL: ${{ secrets.UPTIME_KUMA_PUSH_URL }}
           START_MS: ${{ needs.determine-version.outputs.start_ms }}
           FAILED: ${{ contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled') }}
         run: |
+          [ -n "$PUSH_URL" ] || exit 0
           if [ "$FAILED" = "true" ]; then
             STATUS="down"
             MSG="Build failed"
